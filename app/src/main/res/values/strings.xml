@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Alarmes</string>
+    <string name="widget_placeholder">Add text to this widget</string>
+</resources>
