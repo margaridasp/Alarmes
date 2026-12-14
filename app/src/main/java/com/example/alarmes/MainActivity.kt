@@ -33,7 +33,7 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class AlarmEntry(val id: Int, val hour: Int, val minute: Int, val label: String, val description: String, val weekdays: Set<Int>, val dateMillis: Long?, val enabled: Boolean, val category: String = "Rotina")
+data class AlarmEntry(val id: Int, val hour: Int, val minute: Int, val label: String, val description: String, val weekdays: Set<Int>, val dateMillis: Long?, val enabled: Boolean, val category: String = "Rotina", val monthlyDay: Int? = null)
 
 class MainActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
@@ -387,7 +387,7 @@ class MainActivity : AppCompatActivity() {
         addPageHeader(root, "Importar / Exportar")
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(TextView(this).apply {
-            text = "Transfira os seus alarmes através de um ficheiro CSV."
+            text = "Transfira os seus alarmes através de um ficheiro CSV. Também pode importar ficheiros exportados por versões anteriores."
             textSize = 16f
             setTextColor(surfaceColor(0xFF65657A.toInt(), 0xFFCAC6D8.toInt()))
             setPadding(0, 0, 0, dp(20))
@@ -553,32 +553,57 @@ class MainActivity : AppCompatActivity() {
         val mode = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); background = roundedBackground(surfaceColor(0xFFF7F6FC.toInt(), 0xFF1E1D29.toInt()), 20f) }
         val onceId = android.view.View.generateViewId()
         val weeklyId = android.view.View.generateViewId()
-        val once = android.widget.RadioButton(this).apply { id = onceId; text = "Uma vez, numa data específica"; isChecked = existing?.weekdays.isNullOrEmpty() }
-        val weekly = android.widget.RadioButton(this).apply { id = weeklyId; text = "Repetir em dias da semana"; isChecked = !existing?.weekdays.isNullOrEmpty() }
-        mode.addView(once); mode.addView(weekly)
+        val monthlyId = android.view.View.generateViewId()
+        val once = android.widget.RadioButton(this).apply { id = onceId; text = "Uma vez, numa data específica" }
+        val weekly = android.widget.RadioButton(this).apply { id = weeklyId; text = "Repetir em dias da semana" }
+        val monthly = android.widget.RadioButton(this).apply { id = monthlyId; text = "Repetir todos os meses" }
+        mode.addView(once); mode.addView(weekly); mode.addView(monthly)
         form.addView(mode, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         val days = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
         val checks = days.mapIndexed { index, day -> CheckBox(this).apply { text = day; tag = index + 1; isChecked = existing?.weekdays?.contains(index + 1) ?: (index < 5); visibility = android.view.View.GONE } }
         checks.forEach { form.addView(it) }
         var selectedDate: Long? = existing?.dateMillis
-        val dateButton = Button(this).apply { text = existing?.dateMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) } ?: "Escolher data"; isAllCaps = false; setTextColor(if (isDarkMode()) 0xFFCEC6FF.toInt() else 0xFF6555D8.toInt()); background = roundedBackground(surfaceColor(0xFFEDEAFF.toInt(), 0xFF302B48.toInt()), 20f); setOnClickListener {
-            val now = Calendar.getInstance().apply { existing?.dateMillis?.let { timeInMillis = it } }
-            DatePickerDialog(this@MainActivity, { _, y, m, d ->
-                val date = Calendar.getInstance().apply { set(y, m, d, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
-                selectedDate = date.timeInMillis
-                text = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(date.time)
-            }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
-        } }
+        var selectedMonthlyDay = existing?.monthlyDay ?: 1
+        val dateButton = Button(this).apply {
+            text = existing?.dateMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) }
+                ?: existing?.monthlyDay?.let { "Dia $it de cada mês" } ?: "Escolher data"
+            isAllCaps = false
+            setTextColor(if (isDarkMode()) 0xFFCEC6FF.toInt() else 0xFF6555D8.toInt())
+            background = roundedBackground(surfaceColor(0xFFEDEAFF.toInt(), 0xFF302B48.toInt()), 20f)
+            setOnClickListener {
+                if (mode.checkedRadioButtonId == monthlyId) {
+                    val picker = android.widget.NumberPicker(this@MainActivity).apply { minValue = 1; maxValue = 31; value = selectedMonthlyDay }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Dia de cada mês").setView(picker)
+                        .setNegativeButton("Cancelar", null).setPositiveButton("OK") { _, _ ->
+                            selectedMonthlyDay = picker.value
+                            text = "Dia $selectedMonthlyDay de cada mês"
+                        }.show()
+                } else {
+                    val now = Calendar.getInstance().apply { existing?.dateMillis?.let { timeInMillis = it } }
+                    DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                        val date = Calendar.getInstance().apply { set(y, m, d, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
+                        selectedDate = date.timeInMillis
+                        text = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(date.time)
+                    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+                }
+            }
+        }
         form.addView(dateButton)
         mode.setOnCheckedChangeListener { _, checkedId ->
             val isWeekly = checkedId == weeklyId
             checks.forEach { it.visibility = if (isWeekly) android.view.View.VISIBLE else android.view.View.GONE }
             dateButton.visibility = if (isWeekly) android.view.View.GONE else android.view.View.VISIBLE
+            dateButton.text = if (checkedId == monthlyId) "Dia $selectedMonthlyDay de cada mês"
+                else selectedDate?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) } ?: "Escolher data"
         }
-        mode.check(if (!existing?.weekdays.isNullOrEmpty()) weeklyId else onceId)
-        val isWeeklyInitially = mode.checkedRadioButtonId == weeklyId
-        checks.forEach { it.visibility = if (isWeeklyInitially) android.view.View.VISIBLE else android.view.View.GONE }
-        dateButton.visibility = if (isWeeklyInitially) android.view.View.GONE else android.view.View.VISIBLE
+        val initialMode = when {
+            !existing?.weekdays.isNullOrEmpty() -> weeklyId
+            existing?.monthlyDay != null -> monthlyId
+            else -> onceId
+        }
+        mode.check(initialMode)
+        checks.forEach { it.visibility = if (initialMode == weeklyId) android.view.View.VISIBLE else android.view.View.GONE }
+        dateButton.visibility = if (initialMode == weeklyId) android.view.View.GONE else android.view.View.VISIBLE
         val scrollView = ScrollView(this).apply {
             isFillViewport = true
             addView(form)
@@ -589,12 +614,14 @@ class MainActivity : AppCompatActivity() {
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val weeklyMode = mode.checkedRadioButtonId == weeklyId
+                        val modeId = mode.checkedRadioButtonId
+                        val weeklyMode = modeId == weeklyId
+                        val monthlyMode = modeId == monthlyId
                         val chosenDays = if (weeklyMode) checks.filter { it.isChecked }.map { it.tag as Int }.toSet() else emptySet()
                         if (weeklyMode && chosenDays.isEmpty()) { checks.first().error = "Escolha pelo menos um dia"; return@setOnClickListener }
-                        if (!weeklyMode && selectedDate == null) { dateButton.error = "Escolha uma data"; return@setOnClickListener }
+                        if (modeId == onceId && selectedDate == null) { dateButton.error = "Escolha uma data"; return@setOnClickListener }
                         val alarmDate = selectedDate?.let { millis -> Calendar.getInstance().apply { timeInMillis = millis; set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
-                        val entry = AlarmEntry(existing?.id ?: (System.currentTimeMillis() and 0x7fffffff).toInt(), hour, minute, label.text.toString().trim(), description.text.toString().trim(), chosenDays, if (weeklyMode) null else alarmDate, existing?.enabled ?: true, categoryPicker.selectedItem?.toString() ?: categories.first())
+                        val entry = AlarmEntry(existing?.id ?: (System.currentTimeMillis() and 0x7fffffff).toInt(), hour, minute, label.text.toString().trim(), description.text.toString().trim(), chosenDays, if (weeklyMode || monthlyMode) null else alarmDate, existing?.enabled ?: true, categoryPicker.selectedItem?.toString() ?: categories.first(), if (monthlyMode) selectedMonthlyDay else null)
                         if (existing == null) { alarms.add(entry); schedule(entry) } else update(entry)
                         persist(); renderAlarms(); dialog.dismiss()
                         if (Build.VERSION.SDK_INT >= 31 && !(getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() && !prefs.getBoolean("exact_permission_requested", false)) {
@@ -634,6 +661,7 @@ class MainActivity : AppCompatActivity() {
             details.addView(TextView(this).apply { text = "%02d:%02d".format(alarm.hour, alarm.minute); textSize = 30f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(if (isDarkMode()) 0xFFF0EDFF.toInt() else 0xFF29304F.toInt()) })
             val subtitle = when {
                 alarm.weekdays.isNotEmpty() -> alarm.weekdays.sorted().joinToString(" · ") { daysShort[it - 1] }
+                alarm.monthlyDay != null -> "Dia ${alarm.monthlyDay} de cada mês"
                 alarm.dateMillis != null -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(alarm.dateMillis)
                 else -> ""
             }
@@ -695,6 +723,22 @@ class MainActivity : AppCompatActivity() {
     private val daysShort = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
     private val weekdayNames = listOf("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
     private fun AlarmEntry.isScheduledOnWeekday(weekday: Int): Boolean {
+        if (monthlyDay != null) {
+            val now = Calendar.getInstance()
+            val occurrence = (now.clone() as Calendar).apply {
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.DAY_OF_MONTH, monthlyDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+                set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, 1)
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    set(Calendar.DAY_OF_MONTH, monthlyDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+                }
+            }
+            return (occurrence.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1 == weekday
+        }
         if (weekdays.isNotEmpty()) return weekday in weekdays
         val date = dateMillis ?: return false
         val dayOfWeek = Calendar.getInstance().apply { timeInMillis = date }.get(Calendar.DAY_OF_WEEK)
@@ -703,6 +747,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun AlarmEntry.isScheduledOnDate(selectedDateMillis: Long): Boolean {
         val selected = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
+        if (monthlyDay != null) return selected.get(Calendar.DAY_OF_MONTH) == monthlyDay.coerceAtMost(selected.getActualMaximum(Calendar.DAY_OF_MONTH))
         if (weekdays.isNotEmpty()) {
             val weekday = (selected.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
             return weekday in weekdays
@@ -714,17 +759,30 @@ class MainActivity : AppCompatActivity() {
     }
     private fun update(entry: AlarmEntry) { val i = alarms.indexOfFirst { it.id == entry.id }; if (i >= 0) { cancel(alarms[i]); alarms[i] = entry; if (entry.enabled) schedule(entry); persist() } }
     private fun nextTime(a: AlarmEntry): Long {
+        val nowMillis = System.currentTimeMillis()
+        if (a.monthlyDay != null) {
+            val now = Calendar.getInstance()
+            return (0..1).asSequence().map { offset ->
+                (now.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, offset)
+                    set(Calendar.DAY_OF_MONTH, a.monthlyDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+                    set(Calendar.HOUR_OF_DAY, a.hour); set(Calendar.MINUTE, a.minute)
+                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
+            }.first { it.timeInMillis > nowMillis }.timeInMillis
+        }
         if (a.weekdays.isEmpty()) return a.dateMillis ?: Long.MAX_VALUE
         val now = Calendar.getInstance()
         return (0..7).map { offset -> (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset); set(Calendar.HOUR_OF_DAY, a.hour); set(Calendar.MINUTE, a.minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
-            .first { (it.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1 in a.weekdays && it.timeInMillis > System.currentTimeMillis() }.timeInMillis
+            .first { (it.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1 in a.weekdays && it.timeInMillis > nowMillis }.timeInMillis
     }
     private fun schedule(a: AlarmEntry) {
         if (!a.enabled) return
         val trigger = runCatching { nextTime(a) }.getOrNull() ?: return
         if (trigger <= System.currentTimeMillis()) return
         val manager = getSystemService(ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, AlarmReceiver::class.java).putExtra("id", a.id).putExtra("label", a.label).putExtra("description", a.description).putExtra("hour", a.hour).putExtra("minute", a.minute).putExtra("weekly", a.weekdays.isNotEmpty()).putExtra("days", a.weekdays.joinToString(","))
+        val intent = Intent(this, AlarmReceiver::class.java).putExtra("id", a.id).putExtra("label", a.label).putExtra("description", a.description).putExtra("hour", a.hour).putExtra("minute", a.minute).putExtra("weekly", a.weekdays.isNotEmpty()).putExtra("days", a.weekdays.joinToString(",")).putExtra("monthlyDay", a.monthlyDay ?: -1)
         val pending = PendingIntent.getBroadcast(this, a.id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (Build.VERSION.SDK_INT >= 31 && manager.canScheduleExactAlarms()) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
         else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
@@ -736,18 +794,18 @@ class MainActivity : AppCompatActivity() {
     }
     private fun persist() {
         val arr = org.json.JSONArray()
-        alarms.forEach { a -> arr.put(org.json.JSONObject().put("id", a.id).put("hour", a.hour).put("minute", a.minute).put("label", a.label).put("description", a.description).put("days", a.weekdays.sorted().joinToString(",")).put("date", a.dateMillis ?: -1).put("enabled", a.enabled).put("category", a.category)) }
+        alarms.forEach { a -> arr.put(org.json.JSONObject().put("id", a.id).put("hour", a.hour).put("minute", a.minute).put("label", a.label).put("description", a.description).put("days", a.weekdays.sorted().joinToString(",")).put("date", a.dateMillis ?: -1).put("enabled", a.enabled).put("category", a.category).put("monthlyDay", a.monthlyDay ?: -1)) }
         prefs.edit().putString("entries", arr.toString()).apply()
     }
     private fun loadAlarms() {
         val arr = runCatching { org.json.JSONArray(prefs.getString("entries", "[]")) }.getOrNull() ?: return
-        for (i in 0 until arr.length()) runCatching { arr.getJSONObject(i).let { o -> AlarmEntry(o.getInt("id"), o.getInt("hour"), o.getInt("minute"), o.optString("label"), o.optString("description"), o.optString("days").split(",").mapNotNull(String::toIntOrNull).toSet(), o.optLong("date").takeIf { it > 0 }, o.optBoolean("enabled", true), o.optString("category", "Rotina")) } }.getOrNull()?.let { entry ->
-            if (entry.dateMillis != null && entry.dateMillis < System.currentTimeMillis()) { alarms.add(entry.copy(enabled = false)) } else { alarms.add(entry); if (entry.enabled) schedule(entry) }
+        for (i in 0 until arr.length()) runCatching { arr.getJSONObject(i).let { o -> AlarmEntry(o.getInt("id"), o.getInt("hour"), o.getInt("minute"), o.optString("label"), o.optString("description"), o.optString("days").split(",").mapNotNull(String::toIntOrNull).toSet(), o.optLong("date").takeIf { it > 0 }, o.optBoolean("enabled", true), o.optString("category", "Rotina"), o.optInt("monthlyDay", -1).takeIf { it in 1..31 }) } }.getOrNull()?.let { entry ->
+            if (entry.monthlyDay == null && entry.weekdays.isEmpty() && entry.dateMillis != null && entry.dateMillis < System.currentTimeMillis()) { alarms.add(entry.copy(enabled = false)) } else { alarms.add(entry); if (entry.enabled) schedule(entry) }
         }
         persist()
     }
     private fun exportAlarms(uri: Uri) {
-        val header = listOf("hour", "minute", "label", "description", "weekdays", "dateMillis", "enabled")
+        val header = listOf("hour", "minute", "label", "description", "weekdays", "dateMillis", "enabled", "monthlyDay")
         val rows = alarms.map { alarm ->
             listOf(
                 alarm.hour.toString(),
@@ -756,7 +814,8 @@ class MainActivity : AppCompatActivity() {
                 alarm.description,
                 alarm.weekdays.sorted().joinToString("|"),
                 alarm.dateMillis?.toString().orEmpty(),
-                alarm.enabled.toString()
+                alarm.enabled.toString(),
+                alarm.monthlyDay?.toString().orEmpty()
             )
         }
         val csv = (listOf(header) + rows).joinToString("\r\n") { row -> row.joinToString(",") { csvField(it) } } + "\r\n"
@@ -772,8 +831,11 @@ class MainActivity : AppCompatActivity() {
             val rows = parseCsv(csv).filter { row -> row.any(String::isNotBlank) }
             require(rows.isNotEmpty()) { "O ficheiro está vazio." }
             val header = rows.first().map { it.trim().removePrefix("\uFEFF").lowercase(Locale.ROOT) }
-            val required = listOf("hour", "minute", "label", "description", "weekdays", "datemillis", "enabled")
-            require(header == required) { "Cabeçalho CSV inválido. Use um ficheiro exportado pela app." }
+            val legacyHeader = listOf("hour", "minute", "label", "description", "weekdays", "datemillis", "enabled")
+            val currentHeader = legacyHeader + "monthlyday"
+            require(header == legacyHeader || header == currentHeader) {
+                "Cabeçalho CSV inválido. Use um ficheiro exportado pela app."
+            }
             val imported = rows.drop(1).mapIndexed { index, row ->
                 require(row.size == header.size) { "Linha ${index + 2}: número de colunas inválido." }
                 val fields = header.zip(row).toMap()
@@ -781,11 +843,21 @@ class MainActivity : AppCompatActivity() {
                 val minute = fields.getValue("minute").toInt()
                 val weekdays = fields.getValue("weekdays").split("|").filter(String::isNotBlank).map(String::toInt).toSet()
                 val date = fields.getValue("datemillis").takeIf(String::isNotBlank)?.toLong()
+                val monthlyDay = fields["monthlyday"]?.takeIf(String::isNotBlank)?.toInt()
                 val enabled = fields.getValue("enabled").toBooleanStrict()
                 require(hour in 0..23 && minute in 0..59) { "Linha ${index + 2}: hora inválida." }
-                require(weekdays.all { it in 1..7 } && weekdays.distinct().size == weekdays.size) { "Linha ${index + 2}: dias inválidos." }
-                require(weekdays.isNotEmpty() || date != null) { "Linha ${index + 2}: falta uma data ou dias da semana." }
-                AlarmEntry(0, hour, minute, fields.getValue("label"), fields.getValue("description"), weekdays, date, enabled)
+                require(weekdays.all { it in 1..7 } && weekdays.distinct().size == weekdays.size) {
+                    "Linha ${index + 2}: dias da semana inválidos."
+                }
+                require(monthlyDay == null || monthlyDay in 1..31) { "Linha ${index + 2}: dia do mês inválido." }
+                val scheduleModes = listOf(weekdays.isNotEmpty(), date != null, monthlyDay != null).count { it }
+                require(scheduleModes == 1) {
+                    "Linha ${index + 2}: indique apenas uma recorrência (data, dias da semana ou dia do mês)."
+                }
+                AlarmEntry(
+                    0, hour, minute, fields.getValue("label"), fields.getValue("description"),
+                    weekdays, date, enabled, monthlyDay = monthlyDay
+                )
             }
             imported
         }

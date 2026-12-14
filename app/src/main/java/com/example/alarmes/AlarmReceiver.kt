@@ -22,6 +22,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val hour = intent.getIntExtra("hour", 8)
         val minute = intent.getIntExtra("minute", 0)
         val weekly = intent.getBooleanExtra("weekly", false)
+        val monthlyDay = intent.getIntExtra("monthlyDay", -1).takeIf { it in 1..31 }
         val notificationIntent = PendingIntent.getActivity(
             context, id, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -40,23 +41,38 @@ class AlarmReceiver : BroadcastReceiver() {
             context.getSystemService(NotificationManager::class.java).notify(id, notification)
         }
 
-        if (weekly) {
-            val days = intent.getStringExtra("days").orEmpty().split(",").mapNotNull(String::toIntOrNull).toSet()
-            val next = (0..7).map { offset ->
-                (Calendar.getInstance().clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_YEAR, offset)
-                    set(Calendar.HOUR_OF_DAY, hour)
-                    set(Calendar.MINUTE, minute)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-            }.firstOrNull {
-                ((it.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1) in days && it.timeInMillis > System.currentTimeMillis()
+        if (weekly || monthlyDay != null) {
+            val now = System.currentTimeMillis()
+            val next = if (monthlyDay != null) {
+                val calendar = Calendar.getInstance()
+                (0..1).asSequence().map { offset ->
+                    (calendar.clone() as Calendar).apply {
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        add(Calendar.MONTH, offset)
+                        set(Calendar.DAY_OF_MONTH, monthlyDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+                        set(Calendar.HOUR_OF_DAY, hour)
+                        set(Calendar.MINUTE, minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                }.firstOrNull { it.timeInMillis > now }
+            } else {
+                val days = intent.getStringExtra("days").orEmpty().split(",").mapNotNull(String::toIntOrNull).toSet()
+                (0..7).asSequence().map { offset ->
+                    (Calendar.getInstance().clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, offset)
+                        set(Calendar.HOUR_OF_DAY, hour)
+                        set(Calendar.MINUTE, minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                }.firstOrNull { ((it.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1) in days && it.timeInMillis > now }
             } ?: return
             val alarmIntent = Intent(context, AlarmReceiver::class.java)
                 .putExtra("id", id).putExtra("label", label).putExtra("description", description)
                 .putExtra("hour", hour).putExtra("minute", minute)
-                .putExtra("weekly", true).putExtra("days", days.joinToString(","))
+                .putExtra("weekly", weekly).putExtra("days", intent.getStringExtra("days").orEmpty())
+                .putExtra("monthlyDay", monthlyDay ?: -1)
             val pending = PendingIntent.getBroadcast(
                 context, id, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
