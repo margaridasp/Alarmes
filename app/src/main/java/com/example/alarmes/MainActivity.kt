@@ -35,6 +35,10 @@ import java.util.Locale
 
 data class AlarmEntry(val id: Int, val hour: Int, val minute: Int, val label: String, val description: String, val weekdays: Set<Int>, val dateMillis: Long?, val enabled: Boolean, val category: String = "Rotina", val monthlyDay: Int? = null)
 
+private enum class AlarmStateFilter(val buttonLabel: String) {
+    ALL("ON/OFF"), ACTIVE("ON"), INACTIVE("OFF")
+}
+
 class MainActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private val alarms = mutableListOf<AlarmEntry>()
@@ -42,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedCategory: String? = null
     private var selectedWeekday: Int? = null
     private var selectedDate: Long? = null
+    private var selectedAlarmState: AlarmStateFilter = AlarmStateFilter.ALL
     private var isHomeScreen = true
     private val prefs by lazy { getSharedPreferences("alarms", MODE_PRIVATE) }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { renderAlarms() }
@@ -111,6 +116,25 @@ class MainActivity : AppCompatActivity() {
         }
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         if (isHomeScreen) {
+            header.addView(TextView(this).apply {
+                text = selectedAlarmState.buttonLabel
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(surfaceColor(0xFF827E95.toInt(), 0xFFA8A3B8.toInt()))
+                background = roundedBackground(surfaceColor(0xFFF0EDFF.toInt(), 0xFF292738.toInt()), 16f)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Filtrar alarmes: ${selectedAlarmState.buttonLabel}"
+                setOnClickListener {
+                    selectedAlarmState = when (selectedAlarmState) {
+                        AlarmStateFilter.ALL -> AlarmStateFilter.ACTIVE
+                        AlarmStateFilter.ACTIVE -> AlarmStateFilter.INACTIVE
+                        AlarmStateFilter.INACTIVE -> AlarmStateFilter.ALL
+                    }
+                    showHome()
+                }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
             header.addView(android.widget.ImageView(this).apply {
                 setImageResource(R.drawable.ic_filter_alt_off)
                 scaleType = android.widget.ImageView.ScaleType.CENTER
@@ -123,6 +147,7 @@ class MainActivity : AppCompatActivity() {
                     selectedCategory = null
                     selectedWeekday = null
                     selectedDate = null
+                    selectedAlarmState = AlarmStateFilter.ALL
                     showHome()
                 }
             }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
@@ -638,7 +663,8 @@ class MainActivity : AppCompatActivity() {
         if (!::list.isInitialized) return
         list.removeAllViews()
         val visibleAlarms = alarms.filter { alarm ->
-            (selectedCategory == null || alarm.category == selectedCategory) && when {
+            (selectedCategory == null || alarm.category == selectedCategory) &&
+                (selectedAlarmState == AlarmStateFilter.ALL || alarm.enabled == (selectedAlarmState == AlarmStateFilter.ACTIVE)) && when {
                 selectedDate != null -> alarm.isScheduledOnDate(selectedDate!!)
                 selectedWeekday != null -> alarm.isScheduledOnWeekday(selectedWeekday!!)
                 else -> true
