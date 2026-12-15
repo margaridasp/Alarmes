@@ -46,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedCategory: String? = null
     private var selectedWeekday: Int? = null
     private var selectedDate: Long? = null
+    private var selectedRelativeDay: String? = null
     private var selectedAlarmState: AlarmStateFilter = AlarmStateFilter.ALL
     private var isHomeScreen = true
     private val prefs by lazy { getSharedPreferences("alarms", MODE_PRIVATE) }
@@ -147,6 +148,7 @@ class MainActivity : AppCompatActivity() {
                     selectedCategory = null
                     selectedWeekday = null
                     selectedDate = null
+                    selectedRelativeDay = null
                     selectedAlarmState = AlarmStateFilter.ALL
                     showHome()
                 }
@@ -213,7 +215,8 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(categorySelector, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
         val weekdaySelector = TextView(this).apply {
-            text = (selectedDate?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) }
+            text = (selectedRelativeDay
+                ?: selectedDate?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) }
                 ?: selectedWeekday?.let { weekdayNames[it - 1] }
                 ?: "Todos os dias") + "   ▾"
             textSize = 15f
@@ -228,23 +231,36 @@ class MainActivity : AppCompatActivity() {
                     menu.add("Todos os dias").setOnMenuItemClickListener {
                         selectedWeekday = null
                         selectedDate = null
+                        selectedRelativeDay = null
                         showHome()
                         true
                     }
-                    weekdayNames.forEachIndexed { index, day ->
-                        menu.add(day).setOnMenuItemClickListener {
-                            selectedWeekday = index + 1
-                            selectedDate = null
+                    listOf("Hoje", "Amanhã", "Ontem").forEach { label ->
+                        menu.add(label).setOnMenuItemClickListener {
+                            selectedWeekday = null
+                            selectedRelativeDay = label
+                            selectedDate = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                                add(Calendar.DAY_OF_YEAR, when (label) {
+                                    "Amanhã" -> 1
+                                    "Ontem" -> -1
+                                    else -> 0
+                                })
+                            }.timeInMillis
                             showHome()
                             true
                         }
                     }
-                    menu.add("Escolher data…").setOnMenuItemClickListener {
+                    menu.add("Escolher uma data").setOnMenuItemClickListener {
                         val initialDate = Calendar.getInstance().apply {
                             selectedDate?.let { timeInMillis = it }
                         }
                         DatePickerDialog(this@MainActivity, { _, year, month, day ->
                             selectedWeekday = null
+                            selectedRelativeDay = null
                             selectedDate = Calendar.getInstance().apply {
                                 set(year, month, day, 0, 0, 0)
                                 set(Calendar.MILLISECOND, 0)
@@ -252,6 +268,15 @@ class MainActivity : AppCompatActivity() {
                             showHome()
                         }, initialDate.get(Calendar.YEAR), initialDate.get(Calendar.MONTH), initialDate.get(Calendar.DAY_OF_MONTH)).show()
                         true
+                    }
+                    weekdayNames.forEachIndexed { index, day ->
+                        menu.add(day).setOnMenuItemClickListener {
+                            selectedWeekday = index + 1
+                            selectedDate = null
+                            selectedRelativeDay = null
+                            showHome()
+                            true
+                        }
                     }
                 }.show()
             }
@@ -765,7 +790,7 @@ class MainActivity : AppCompatActivity() {
         android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp.toInt()).toFloat() }
 
     private val daysShort = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
-    private val weekdayNames = listOf("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
+    private val weekdayNames = listOf("Segundas-feiras", "Terças-feiras", "Quartas-feiras", "Quintas-feiras", "Sextas-feiras", "Sábados", "Domingos")
     private fun AlarmEntry.isScheduledOnWeekday(weekday: Int): Boolean {
         if (monthlyDay != null) {
             val now = Calendar.getInstance()
