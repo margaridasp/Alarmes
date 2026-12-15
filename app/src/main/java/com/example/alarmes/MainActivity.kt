@@ -25,6 +25,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -579,9 +580,49 @@ class MainActivity : AppCompatActivity() {
         form.addView(label)
         val description = EditText(this).apply { hint = "Descrição curta (opcional)"; setText(existing?.description.orEmpty()); setPadding(dp(16), dp(13), dp(16), dp(13)); background = roundedBackground(surfaceColor(0xFFFFF1EC.toInt(), 0xFF30231F.toInt()), 20f) }
         form.addView(description, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        val categoryPicker = android.widget.Spinner(this)
-        categoryPicker.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categories)
-        categoryPicker.setSelection(categories.indexOf(existing?.category).takeIf { it >= 0 } ?: 0)
+        val enabledSwitch = SwitchCompat(this).apply {
+            text = if (existing?.enabled != false) "Alarme ativo" else "Alarme inativo"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(surfaceColor(0xFF29304F.toInt(), 0xFFF0EDFF.toInt()))
+            isChecked = existing?.enabled ?: true
+        }
+        val enabledRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(12), dp(8))
+            fun updateStateColor(isEnabled: Boolean) {
+                background = roundedBackground(
+                    if (isEnabled) surfaceColor(0xFFE7F4EA.toInt(), 0xFF203D2B.toInt())
+                    else surfaceColor(0xFFFFE3E0.toInt(), 0xFF482522.toInt()),
+                    18f
+                )
+                enabledSwitch.text = if (isEnabled) "Alarme ativo" else "Alarme inativo"
+            }
+            updateStateColor(enabledSwitch.isChecked)
+            enabledSwitch.setOnCheckedChangeListener { _, checked -> updateStateColor(checked) }
+            addView(enabledSwitch, LinearLayout.LayoutParams(-1, -2))
+        }
+        form.addView(enabledRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        form.addView(TextView(this).apply {
+            text = "TIPO DE ALARME"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.08f
+            setTextColor(surfaceColor(0xFF6555D8.toInt(), 0xFFCEC6FF.toInt()))
+            setPadding(dp(4), dp(18), 0, dp(4))
+        })
+        form.addView(TextView(this).apply {
+            text = "Escolha como quer organizar este alarme"
+            textSize = 13f
+            setTextColor(surfaceColor(0xFF65657A.toInt(), 0xFFCAC6D8.toInt()))
+            setPadding(dp(4), 0, 0, dp(6))
+        })
+        val categoryPicker = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
+            setSelection(categories.indexOf(existing?.category).takeIf { it >= 0 } ?: 0)
+            background = roundedBackground(surfaceColor(0xFFEDEAFF.toInt(), 0xFF302B48.toInt()), 16f)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
         var previousCategory = categoryPicker.selectedItem?.toString()
         categoryPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
@@ -594,7 +635,7 @@ class MainActivity : AppCompatActivity() {
                 previousCategory = category
             }
         }
-        form.addView(categoryPicker, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        form.addView(categoryPicker, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
         var hour = existing?.hour ?: 8
         var minute = existing?.minute ?: 0
         val timeLabel = TextView(this).apply { text = "◷   %02d:%02d".format(hour, minute); textSize = 30f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(if (isDarkMode()) 0xFFCEC6FF.toInt() else 0xFF6555D8.toInt()); gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(18)); background = roundedBackground(surfaceColor(0xFFF2F0FF.toInt(), 0xFF262438.toInt()), 24f) }
@@ -671,7 +712,7 @@ class MainActivity : AppCompatActivity() {
                         if (weeklyMode && chosenDays.isEmpty()) { checks.first().error = "Escolha pelo menos um dia"; return@setOnClickListener }
                         if (modeId == onceId && selectedDate == null) { dateButton.error = "Escolha uma data"; return@setOnClickListener }
                         val alarmDate = selectedDate?.let { millis -> Calendar.getInstance().apply { timeInMillis = millis; set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
-                        val entry = AlarmEntry(existing?.id ?: (System.currentTimeMillis() and 0x7fffffff).toInt(), hour, minute, label.text.toString().trim(), description.text.toString().trim(), chosenDays, if (weeklyMode || monthlyMode) null else alarmDate, existing?.enabled ?: true, categoryPicker.selectedItem?.toString() ?: categories.first(), if (monthlyMode) selectedMonthlyDay else null)
+                        val entry = AlarmEntry(existing?.id ?: (System.currentTimeMillis() and 0x7fffffff).toInt(), hour, minute, label.text.toString().trim(), description.text.toString().trim(), chosenDays, if (weeklyMode || monthlyMode) null else alarmDate, enabledSwitch.isChecked, categoryPicker.selectedItem?.toString() ?: categories.first(), if (monthlyMode) selectedMonthlyDay else null)
                         if (existing == null) { alarms.add(entry); schedule(entry) } else update(entry)
                         persist(); renderAlarms(); dialog.dismiss()
                         if (Build.VERSION.SDK_INT >= 31 && !(getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() && !prefs.getBoolean("exact_permission_requested", false)) {
