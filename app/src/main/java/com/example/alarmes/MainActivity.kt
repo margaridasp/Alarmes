@@ -691,7 +691,25 @@ class MainActivity : AppCompatActivity() {
             }
             row.addView(control)
             row.setOnClickListener { showCreateDialog(alarm) }
-            row.setOnLongClickListener { AlertDialog.Builder(this).setMessage("Apagar este alarme?").setNegativeButton("Cancelar", null).setPositiveButton("Apagar") { _, _ -> cancel(alarm); alarms.removeAll { it.id == alarm.id }; persist(); renderAlarms() }.show(); true }
+            row.setOnLongClickListener {
+                val alarmDetails = listOf(alarm.label, alarm.description)
+                    .filter(String::isNotBlank)
+                    .joinToString("\n")
+                    .ifBlank { "Este alarme não tem título nem descrição." }
+                AlertDialog.Builder(this)
+                    .setTitle("Apagar alarme?")
+                    .setMessage(alarmDetails)
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Apagar") { _, _ ->
+                        cancel(alarm)
+                        alarms.removeAll { it.id == alarm.id }
+                        persist()
+                        renderAlarms()
+                        android.widget.Toast.makeText(this, "Alarme apagado", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+                true
+            }
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
     }
