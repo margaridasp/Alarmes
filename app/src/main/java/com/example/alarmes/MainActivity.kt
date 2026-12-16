@@ -653,7 +653,12 @@ class MainActivity : AppCompatActivity() {
         val days = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
         val checks = days.mapIndexed { index, day -> CheckBox(this).apply { text = day; tag = index + 1; isChecked = existing?.weekdays?.contains(index + 1) ?: (index < 5); visibility = android.view.View.GONE } }
         checks.forEach { form.addView(it) }
-        var selectedDate: Long? = existing?.dateMillis
+        var selectedDate: Long? = existing?.dateMillis ?: Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
         var selectedMonthlyDay = existing?.monthlyDay ?: 1
         val dateButton = Button(this).apply {
             text = existing?.dateMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(it) }
